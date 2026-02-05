@@ -1,0 +1,13 @@
+[
+  {
+    "id": 1,
+    "title": "Community Guidelines & Forum Rules",
+    "description": "Welcome to the Kandytime HUB Community Forum! To ensure a positive and respectful environment for everyone, please read and follow these guidelines:\n\nPOSTING RULES:\n• Only administrators can create new posts\n• All community members can comment on existing posts\n• You'll be asked for a nickname when commenting (no account required)\n• Your nickname will be saved for future comments\n\nDO:\n• Be respectful and courteous to all community members\n• Share valuable insights, tips, and constructive feedback in comments\n• Engage in meaningful discussions\n• Report any suspicious activity or rule violations\n• Have fun and connect with the community\n\nDON'T:\n• Post spam or promotional content in comments\n• Share personal information or dox others\n• Use offensive language, harassment, or hate speech\n• Share scam links or phishing attempts\n• Engage in off-topic discussions or trolling\n\nTips for Great Comments:\n• Be constructive and add value to discussions\n• Ask thoughtful questions\n• Support other community members\n• Stay on topic with the post discussion\n\nModeration:\nViolations of these rules may result in comment removal or restrictions. Our team reviews all content to maintain a safe and welcoming community.\n\nLet's build an amazing community together!",
+    "imageUrl": "/background.png",
+    "timestamp": "2026-02-05T00:00:00.000Z",
+    "author": "Kandytime Team",
+    "category": "announcements",
+    "tags": ["rules", "guidelines", "welcome", "community"],
+    "pinned": true
+  }
+]
