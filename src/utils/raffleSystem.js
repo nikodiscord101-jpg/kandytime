@@ -1,5 +1,10 @@
 import { getOwnedNFTs } from './nftReader';
 import { getNFTMetadata, getNFTRarity } from './nftMetadata';
+import { supabase } from '../supabaseClient';
+
+// OpenSea API v2 for NFT marketplace listing checks
+const OPENSEA_API_KEY = 'ce609465c6a04f7c8053cd69faa49c9f';
+const OPENSEA_API_BASE = 'https://api.opensea.io/api/v2';
 
 // Rarity-based ticket system
 const RARITY_TICKETS = {
@@ -14,56 +19,128 @@ const RARITY_TICKETS = {
 const TIER_UPGRADE_INTERVAL = 7 * 24 * 60 * 60 * 1000;
 
 /**
- * Get NFT tier data from localStorage
- * @param {string} userAddress - The wallet address
- * @param {number} tokenId - The NFT token ID or index
- * @returns {Object} Tier data
+ * Get NFT tier data from tickets table nft_data JSONB column
+ * @param {string} userId - User ID from Supabase auth
+ * @param {number} tokenId - The NFT token ID
+ * @returns {Promise<Object>} Tier data
  */
-function getNFTTierData(userAddress, tokenId) {
-  const key = `nft_tier_${userAddress}_${tokenId}`;
-  const saved = localStorage.getItem(key);
-  
-  if (saved) {
-    return JSON.parse(saved);
+async function getNFTTierData(userId, tokenId) {
+  try {
+    // Get the tickets record for this user
+    const { data, error } = await supabase
+      .from('tickets')
+      .select('nft_data')
+      .eq('user_id', userId)
+      .eq('source', 'web3')
+      .is('raffle_id', null)
+      .maybeSingle();
+
+    if (error) {
+      console.error('Error fetching NFT tier from tickets:', error);
+    }
+
+    if (data?.nft_data) {
+      // Find the tier data for this specific token_id in the JSONB array
+      const nftArray = data.nft_data || [];
+      const nftTier = nftArray.find(nft => nft.token_id === tokenId);
+      
+      if (nftTier) {
+        return {
+          tier: nftTier.tier || 0,
+          startTime: new Date(nftTier.start_time).getTime(),
+          lastChecked: new Date(nftTier.last_checked).getTime(),
+          isListed: nftTier.is_listed || false
+        };
+      }
+    }
+
+    // Initialize new tier data
+    return {
+      tier: 0,
+      startTime: Date.now(),
+      lastChecked: Date.now(),
+      isListed: false
+    };
+  } catch (error) {
+    console.error('Error in getNFTTierData:', error);
+    return {
+      tier: 0,
+      startTime: Date.now(),
+      lastChecked: Date.now(),
+      isListed: false
+    };
   }
-  
-  // Initialize new tier data
-  return {
-    tier: 0,
-    startTime: Date.now(),
-    lastChecked: Date.now()
-  };
 }
 
 /**
- * Save NFT tier data to localStorage
- * @param {string} userAddress - The wallet address
- * @param {number} tokenId - The NFT token ID or index
+ * Save NFT tier data to tickets table nft_data JSONB column
+ * @param {string} userId - User ID from Supabase auth
+ * @param {number} tokenId - The NFT token ID
  * @param {Object} tierData - Tier data to save
  */
-function saveNFTTierData(userAddress, tokenId, tierData) {
-  const key = `nft_tier_${userAddress}_${tokenId}`;
-  localStorage.setItem(key, JSON.stringify(tierData));
+async function saveNFTTierData(userId, tokenId, tierData) {
+  try {
+    // Get current nft_data array
+    const { data: currentData } = await supabase
+      .from('tickets')
+      .select('nft_data')
+      .eq('user_id', userId)
+      .eq('source', 'web3')
+      .is('raffle_id', null)
+      .maybeSingle();
+
+    let nftArray = currentData?.nft_data || [];
+    
+    // Remove existing entry for this token_id
+    nftArray = nftArray.filter(nft => nft.token_id !== tokenId);
+    
+    // Add updated tier data
+    nftArray.push({
+      token_id: tokenId,
+      tier: tierData.tier,
+      start_time: new Date(tierData.startTime).toISOString(),
+      last_checked: new Date(tierData.lastChecked).toISOString(),
+      is_listed: tierData.isListed || false
+    });
+
+    // Update the tickets record with new nft_data
+    const { error } = await supabase
+      .from('tickets')
+      .update({
+        nft_data: nftArray,
+        updated_at: new Date().toISOString()
+      })
+      .eq('user_id', userId)
+      .eq('source', 'web3')
+      .is('raffle_id', null);
+
+    if (error) {
+      console.error('Error saving NFT tier to tickets:', error);
+    }
+  } catch (error) {
+    console.error('Error in saveNFTTierData:', error);
+  }
 }
 
 /**
  * Calculate current tier and time until next upgrade
- * @param {string} userAddress - The wallet address
- * @param {number} tokenId - The NFT token ID or index
+ * @param {string} userId - User ID from Supabase auth
+ * @param {number} tokenId - The NFT token ID
  * @param {boolean} isListed - Whether the NFT is currently listed
- * @returns {Object} Tier info with current tier, next upgrade time
+ * @returns {Promise<Object>} Tier info with current tier, next upgrade time
  */
-function calculateTierInfo(userAddress, tokenId, isListed) {
-  const tierData = getNFTTierData(userAddress, tokenId);
+async function calculateTierInfo(userId, tokenId, isListed) {
+  const tierData = await getNFTTierData(userId, tokenId);
   const now = Date.now();
   
   // If NFT is listed, reset tier to 0
   if (isListed) {
-    if (tierData.tier > 0) {
+    if (tierData.tier > 0 || !tierData.isListed) {
       tierData.tier = 0;
       tierData.startTime = now;
       tierData.lastChecked = now;
-      saveNFTTierData(userAddress, tokenId, tierData);
+      tierData.isListed = true;
+      await saveNFTTierData(userId, tokenId, tierData);
     }
     return {
       tier: 0,
@@ -77,11 +154,12 @@ function calculateTierInfo(userAddress, tokenId, isListed) {
   const timeSinceStart = now - tierData.startTime;
   const weeksPassed = Math.floor(timeSinceStart / TIER_UPGRADE_INTERVAL);
   
-  // Update tier if it has increased
-  if (weeksPassed > tierData.tier) {
+  // Update tier if it has increased or if listing status changed
+  if (weeksPassed > tierData.tier || tierData.isListed !== isListed) {
     tierData.tier = weeksPassed;
     tierData.lastChecked = now;
-    saveNFTTierData(userAddress, tokenId, tierData);
+    tierData.isListed = isListed;
+    await saveNFTTierData(userId, tokenId, tierData);
   }
   
   // Calculate time until next upgrade
@@ -99,29 +177,57 @@ function calculateTierInfo(userAddress, tokenId, isListed) {
 }
 
 /**
- * Check if an NFT is listed for sale
- * NOTE: Marketplace APIs are currently unavailable or require paid access.
- * For the raffle system, we assume all NFTs are DELISTED (which benefits holders).
- * This gives maximum raffle tickets to all NFT holders.
- * 
+ * Check if an NFT is listed for sale using OpenSea API v2
+ * Uses the /orders endpoint to check for active listings
  * @param {string} contractAddress - The NFT contract address
- * @param {number} tokenId - The token ID
- * @returns {Promise<boolean>} Always returns false (delisted)
+ * @param {number} tokenId - The token ID  
+ * @returns {Promise<boolean>} True if listed, false otherwise
  */
 async function isListedOnOpenSea(contractAddress, tokenId) {
-  // All NFTs are considered delisted for raffle ticket calculation
-  // This ensures all holders get full raffle tickets based on rarity + tier
-  console.log(`Token ${tokenId}: Assumed DELISTED (earning raffle tickets)`);
-  return false;
+  try {
+    // OpenSea v2 API - list orders by NFT
+    const url = `${OPENSEA_API_BASE}/orders/ethereum/seaport/listings?asset_contract_address=${contractAddress}&token_ids=${tokenId}&order_by=created_date&order_direction=desc&limit=1`;
+    
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: {
+        'Accept': 'application/json',
+        'x-api-key': OPENSEA_API_KEY
+      }
+    });
+
+    if (!response.ok) {
+      console.warn(`OpenSea API error for token ${tokenId}:`, response.status);
+      return false;
+    }
+
+    const data = await response.json();
+    
+    // Check if there are any active orders (listings)
+    if (data.orders && data.orders.length > 0) {
+      const listing = data.orders[0];
+      const priceData = listing.current_price || listing.maker_asset_bundle?.assets?.[0]?.current_price;
+      const priceEth = priceData ? (parseFloat(priceData) / 1e18).toFixed(4) : 'N/A';
+      console.log(`Token ${tokenId}: ❌ LISTED on OpenSea for ${priceEth} ETH`);
+      return true;
+    }
+
+    console.log(`Token ${tokenId}: ✅ DELISTED (earning raffle tickets)`);
+    return false;
+  } catch (error) {
+    console.warn(`Listing check failed for token ${tokenId}:`, error.message);
+    return false;
+  }
 }
 
 /**
  * Calculate tickets for a user based on their delisted NFTs with rarity system
+ * @param {string} userId - User ID from Supabase auth
  * @param {string} userAddress - The wallet address
  * @param {string} contractAddress - The NFT contract address
  * @returns {Promise<{totalTickets: number, delistedNFTs: Array, listedNFTs: number[], ownedNFTs: Array}>}
  */
-export async function calculateUserTickets(userAddress, contractAddress = '0x0bcc509282a5fb44c32c59e2fa1ce613f51c86a2') {
+export async function calculateUserTickets(userId, userAddress, contractAddress = '0x0bcc509282a5fb44c32c59e2fa1ce613f51c86a2') {
   try {
     const ownedIndices = await getOwnedNFTs(userAddress);
     
@@ -153,8 +259,8 @@ export async function calculateUserTickets(userAddress, contractAddress = '0x0bc
       const rarity = getNFTRarity(nft.attributes);
       const baseTickets = RARITY_TICKETS[rarity] || 1;
       
-      // Get tier info
-      const tierInfo = calculateTierInfo(userAddress, tokenId, isListed);
+      // Get tier info from database
+      const tierInfo = await calculateTierInfo(userId, tokenId, isListed);
       const ticketsForThisNFT = isListed ? 0 : baseTickets * (tierInfo.tier + 1);
       
       // Add to owned NFTs list

@@ -3,10 +3,13 @@ import { useEffect, useState, useRef } from 'react';
 import { useAccount, useSignMessage, useDisconnect } from 'wagmi';
 import { useWeb3Modal } from '@web3modal/wagmi/react';
 import Navbar from './components/Navbar';
+import Footer from './components/Footer';
 import Home from './pages/Home';
 import About from './pages/About';
 import Game from './pages/Game';
 import Contact from './pages/Contact';
+import Privacy from './pages/Privacy';
+import Terms from './pages/Terms';
 import AdminDashboard from './pages/AdminDashboard';
 import AdminCreateRaffle from './pages/AdminCreateRaffle';
 import AdminAwardTickets from './pages/AdminAwardTickets';
@@ -141,6 +144,8 @@ function App() {
   useEffect(() => {
     if (prevPath.current !== location.pathname) {
       setIsAnimating(true);
+      // Smooth scroll to top on route change
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       const timer = setTimeout(() => {
         setDisplayLocation(location);
         setIsAnimating(false);
@@ -169,6 +174,8 @@ function App() {
           <Route path="/profile" element={<Profile />} />
           <Route path="/profile/:address" element={<Profile />} />
           <Route path="/contact" element={<Contact />} />
+          <Route path="/privacy" element={<Privacy />} />
+          <Route path="/terms" element={<Terms />} />
           <Route path="/forum" element={<Forum posts={posts} updatePost={updatePost} />} />
           <Route path="/post/:id" element={<Post posts={posts} />} />
           <Route path="/admin" element={<AdminRoute userAddress={userAddress} />}>
@@ -178,6 +185,7 @@ function App() {
           </Route>
         </Routes>
       </main>
+      {displayLocation.pathname !== '/' && !isAnimating && <Footer />}
     </AuthProvider>
   );
 }

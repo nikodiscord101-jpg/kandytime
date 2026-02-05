@@ -39,6 +39,11 @@ function Footer() {
         </div>
         <div className="footer-bottom">
           <p>&copy; 2026 Kandytime. A fan-made community hub for Kandyland.</p>
+          <div className="footer-legal">
+            <a href="/privacy">Privacy Policy</a>
+            <span>•</span>
+            <a href="/terms">Terms of Use</a>
+          </div>
           <p style={{ marginTop: '8px', fontSize: '0.85rem' }}>
             Powered by the community. Not officially affiliated.
           </p>

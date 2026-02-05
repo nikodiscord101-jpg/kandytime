@@ -55,7 +55,7 @@ export async function addPostComment(postId, userId, commentText) {
 export async function getPostLikes(postId) {
   try {
     const { count, error } = await supabase
-      .from('post_likes')
+      .from('user_post_likes')
       .select('*', { count: 'exact', head: true })
       .eq('post_id', postId);
 
@@ -71,7 +71,7 @@ export async function getPostLikes(postId) {
 export async function hasUserLikedPost(postId, userId) {
   try {
     const { data, error } = await supabase
-      .from('post_likes')
+      .from('user_post_likes')
       .select('id')
       .eq('post_id', postId)
       .eq('user_id', userId)
@@ -90,7 +90,7 @@ export async function togglePostLike(postId, userId) {
   try {
     // Check if already liked
     const { data: existing, error: checkError } = await supabase
-      .from('post_likes')
+      .from('user_post_likes')
       .select('id')
       .eq('post_id', postId)
       .eq('user_id', userId)
@@ -101,7 +101,7 @@ export async function togglePostLike(postId, userId) {
     if (existing) {
       // Unlike
       const { error: deleteError } = await supabase
-        .from('post_likes')
+        .from('user_post_likes')
         .delete()
         .eq('post_id', postId)
         .eq('user_id', userId);
@@ -111,7 +111,7 @@ export async function togglePostLike(postId, userId) {
     } else {
       // Like
       const { error: insertError } = await supabase
-        .from('post_likes')
+        .from('user_post_likes')
         .insert({
           post_id: postId,
           user_id: userId,

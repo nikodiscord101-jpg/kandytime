@@ -315,8 +315,9 @@ export const getRaffleWinners = async (raffleId) => {
 
 /**
  * Calculate and update web3 tickets based on NFT ownership
- * Uses the tier system from raffleSystem.js
- * @param {string} userId - User ID
+ * Uses the tier system from raffleSystem.js with database storage
+ * REPLACES the existing ticket count - does NOT add to it
+ * @param {string} userId - User ID from Supabase auth
  * @param {string} walletAddress - Wallet address to check NFTs
  */
 export const calculateAndUpdateWeb3Tickets = async (userId, walletAddress) => {
@@ -328,48 +329,49 @@ export const calculateAndUpdateWeb3Tickets = async (userId, walletAddress) => {
     // Import the calculateUserTickets function
     const { calculateUserTickets } = await import('./raffleSystem');
     
-    // Calculate tickets using the tier-based system
-    const ticketData = await calculateUserTickets(walletAddress);
+    // Calculate tickets using the tier-based system with database storage
+    const ticketData = await calculateUserTickets(userId, walletAddress);
     const ticketAmount = ticketData.totalTickets;
 
-    // Try to save to database (requires RLS policies to be set up)
-    try {
-      const { data, error } = await supabase
-        .from('tickets')
-        .upsert({
-          user_id: userId,
-          raffle_id: null,
-          amount: ticketAmount,
-          source: 'web3',
-          notes: `Calculated from ${ticketData.delistedNFTs.length} NFT${ticketData.delistedNFTs.length !== 1 ? 's' : ''} with tier system`
-        }, {
-          onConflict: 'id'
-        })
-        .select()
-        .maybeSingle();
+    // First, delete any existing web3 tickets for this user (to avoid duplicates)
+    await supabase
+      .from('tickets')
+      .delete()
+      .eq('user_id', userId)
+      .eq('source', 'web3')
+      .is('raffle_id', null);
 
-      if (error) {
-        console.warn('Could not save to database:', error.message);
-        // Still return success with calculated tickets
-        return { 
-          success: true, 
-          tickets: ticketAmount, 
-          ticketData,
-          saved: false,
-          warning: 'Tickets calculated but not saved. Run the SQL fix in Supabase.'
-        };
-      }
+    // Now insert the fresh calculated amount
+    const { data, error } = await supabase
+      .from('tickets')
+      .insert({
+        user_id: userId,
+        raffle_id: null,
+        amount: ticketAmount,
+        source: 'web3',
+        notes: `${ticketData.delistedNFTs.length} NFT${ticketData.delistedNFTs.length !== 1 ? 's' : ''} with tier bonuses`
+      })
+      .select()
+      .single();
 
-      return { success: true, tickets: ticketAmount, data, ticketData, saved: true };
-    } catch (dbError) {
-      console.warn('Database error:', dbError);
+    if (error) {
+      console.error('Database insert error:', error);
       return { 
-        success: true, 
-        tickets: ticketAmount, 
-        ticketData,
-        saved: false
+        success: false, 
+        error: error.message,
+        tickets: ticketAmount,
+        ticketData
       };
     }
+
+    return { 
+      success: true, 
+      tickets: ticketAmount, 
+      data, 
+      ticketData,
+      saved: true,
+      action: 'replaced'
+    };
   } catch (error) {
     console.error('Error calculating web3 tickets:', error);
     return { success: false, error: error.message };

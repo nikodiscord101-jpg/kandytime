@@ -1,4 +1,4 @@
-import Footer from '../components/Footer'
+import { } from 'react'
 
 function Game() {
   return (
@@ -133,7 +133,6 @@ function Game() {
           </div>
         </div>
       </section>
-      <Footer />
     </>
   )
 }

@@ -53,7 +53,9 @@ function Workshop() {
     if (user) {
       loadUserTicketsFromDB();
     }
-    if (address) {
+    // Load Web3 data if user has a wallet (either connected directly or linked to account)
+    const userWalletAddress = address || user?.wallet_address;
+    if (userWalletAddress) {
       loadUserTickets();
       loadUserEntries();
       loadUserNFTs();
@@ -94,11 +96,12 @@ function Workshop() {
   };
 
   const loadUserTickets = async () => {
-    if (!address) return;
+    const userWalletAddress = address || user?.wallet_address;
+    if (!userWalletAddress || !user?.id) return;
     
     setLoading(true);
     try {
-      const tickets = await calculateUserTickets(address);
+      const tickets = await calculateUserTickets(user.id, userWalletAddress);
       setUserTickets(tickets);
     } catch (error) {
       console.error('Error loading tickets:', error);
@@ -107,17 +110,18 @@ function Workshop() {
   };
 
   const loadUserNFTs = async () => {
-    if (!address) return;
+    const userWalletAddress = address || user?.wallet_address;
+    if (!userWalletAddress) return;
     
     setLoadingNFTs(true);
     try {
-      console.log('Fetching NFTs for:', address);
-      const balance = await getNFTBalance(address);
+      console.log('Fetching NFTs for:', userWalletAddress);
+      const balance = await getNFTBalance(userWalletAddress);
       console.log('NFT Balance:', balance);
       setNftBalance(balance);
       
       if (balance > 0) {
-        const nfts = await getOwnedNFTs(address);
+        const nfts = await getOwnedNFTs(userWalletAddress);
         console.log('Owned NFTs:', nfts);
         setOwnedNFTs(nfts);
       } else {
@@ -132,13 +136,15 @@ function Workshop() {
   };
 
   const loadUserEntries = () => {
-    if (!address) return;
-    const entries = getUserRaffleEntries(address);
+    const userWalletAddress = address || user?.wallet_address;
+    if (!userWalletAddress) return;
+    const entries = getUserRaffleEntries(userWalletAddress);
     setUserEntries(entries);
   };
 
   const handleEnterRaffle = async (raffleId) => {
-    if (!isConnected) {
+    const userWalletAddress = address || user?.wallet_address;
+    if (!userWalletAddress) {
       open();
       return;
     }
@@ -253,58 +259,6 @@ function Workshop() {
         </button>
       </div>
 
-      {/* Database Tickets Display */}
-      {user && (
-        <div className="tickets-display">
-          <div className="tickets-card">
-            <h3>Your Total Tickets</h3>
-            <div className="tickets-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginTop: '1rem' }}>
-              <div className="ticket-type-card" style={{ background: 'rgba(255, 255, 255, 0.05)', padding: '1rem', borderRadius: '8px', border: '1px solid rgba(255, 255, 255, 0.1)' }}>
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '0.5rem' }}>Web2 Tickets</div>
-                <div style={{ fontSize: '2rem', fontWeight: '700', color: 'var(--text-primary)' }}>{web2Tickets}</div>
-              </div>
-              <div className="ticket-type-card" style={{ background: 'rgba(255, 255, 255, 0.05)', padding: '1rem', borderRadius: '8px', border: '1px solid rgba(255, 255, 255, 0.1)' }}>
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '0.5rem' }}>Web3 Tickets</div>
-                <div style={{ fontSize: '2rem', fontWeight: '700', color: 'var(--text-primary)' }}>{web3Tickets}</div>
-              </div>
-            </div>
-            <div style={{ marginTop: '1rem', padding: '1rem', background: 'rgba(255, 255, 255, 0.03)', borderRadius: '8px' }}>
-              <div style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>Total</div>
-              <div style={{ fontSize: '1.5rem', fontWeight: '700', color: 'var(--text-primary)' }}>{web2Tickets + web3Tickets}</div>
-            </div>
-            <button onClick={loadUserTicketsFromDB} className="refresh-btn" style={{ marginTop: '1rem', width: '100%' }}>
-              Refresh Tickets
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Show Web3 NFT Stats only on Web3 tab */}
-      {activeTab === 'web3' && isConnected && userTickets !== null && (
-        <div className="tickets-display">
-          <div className="tickets-card">
-            <h3>Web3 NFT Stats</h3>
-            <div className="tickets-number">{userTickets.totalTickets}</div>
-            <div className="tickets-breakdown">
-              <p>Total NFTs Owned: {userTickets.ownedNFTs?.length || 0}</p>
-              <p>Delisted NFTs: {userTickets.delistedNFTs.length} (earning tickets)</p>
-              {userTickets.listedNFTs.length > 0 && (
-                <p>Listed NFTs: {userTickets.listedNFTs.length} (not earning tickets)</p>
-              )}
-            </div>
-
-            {userTickets.totalTickets === 0 && (
-              <p className="tickets-hint">
-                Delist your Kandyland NFTs to start earning tickets!
-              </p>
-            )}
-            <button onClick={loadUserTickets} disabled={loading} className="refresh-btn">
-              {loading ? 'Refreshing...' : 'Refresh NFT Stats'}
-            </button>
-          </div>
-        </div>
-      )}
-
       {message && (
         <div className={`message ${message.type}`}>
           {message.text}
@@ -361,10 +315,10 @@ function Workshop() {
                       ) : (
                         <button
                           onClick={() => handleEnterRaffle(raffle.id)}
-                          disabled={entering === raffle.id || !isConnected}
+                          disabled={entering === raffle.id || !(address || user?.wallet_address)}
                           className="enter-btn"
                         >
-                          {entering === raffle.id ? 'Entering...' : isConnected ? 'Enter Raffle' : 'Connect Wallet'}
+                          {entering === raffle.id ? 'Entering...' : (address || user?.wallet_address) ? 'Enter Raffle' : 'Connect Wallet'}
                         </button>
                       )}
                       <button 
@@ -409,8 +363,8 @@ function Workshop() {
                     </div>
 
                     <div className="raffle-actions">
-                      <button className="enter-btn" disabled={!isConnected}>
-                        {isConnected ? 'View Details' : 'Connect Wallet'}
+                      <button className="enter-btn" disabled={!(address || user?.wallet_address)}>
+                        {(address || user?.wallet_address) ? 'View Details' : 'Connect Wallet'}
                       </button>
                     </div>
                   </div>
@@ -474,7 +428,7 @@ function Workshop() {
       )}
 
       {/* Owned NFTs Section - only show on Web3 tab */}
-      {activeTab === 'web3' && isConnected && userTickets?.ownedNFTs && userTickets.ownedNFTs.length > 0 && (
+      {activeTab === 'web3' && (address || user?.wallet_address) && userTickets?.ownedNFTs && userTickets.ownedNFTs.length > 0 && (
         <div className="owned-nfts-section">
           <h2>Your Kandyland NFTs</h2>
           <div className="nft-rarity-info">

@@ -120,29 +120,6 @@ function Raffle() {
         </p>
       </div>
 
-      {isConnected && userTickets !== null && (
-        <div className="tickets-display">
-          <div className="tickets-card">
-            <h3>Your Tickets</h3>
-            <div className="tickets-number">{userTickets.totalTickets}</div>
-            <div className="tickets-breakdown">
-              <p>Delisted NFTs: {userTickets.delistedNFTs.length}</p>
-              {userTickets.listedNFTs.length > 0 && (
-                <p>Listed NFTs: {userTickets.listedNFTs.length} (not earning tickets)</p>
-              )}
-            </div>
-            {userTickets.totalTickets === 0 && (
-              <p className="tickets-hint">
-                Delist your Kandyland NFTs to start earning tickets!
-              </p>
-            )}
-            <button onClick={loadUserTickets} disabled={loading} className="refresh-btn">
-              {loading ? 'Refreshing...' : 'Refresh Tickets'}
-            </button>
-          </div>
-        </div>
-      )}
-
       {message && (
         <div className={`message ${message.type}`}>
           {message.text}

@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import Footer from '../components/Footer'
 
 function Contact() {
   const [formData, setFormData] = useState({
@@ -235,7 +234,6 @@ function Contact() {
           </div>
         </div>
       </section>
-      <Footer />
     </>
   )
 }

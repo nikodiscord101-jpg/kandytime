@@ -58,7 +58,6 @@ function Navbar({ userAddress, connectWallet, nftCount, isAuthenticating }) {
             <>
               <Link to="/profile" className="nav-profile">
                 @{user.username}
-                {nftCount > 0 && <span className="nft-badge">{nftCount} NFT{nftCount > 1 ? 's' : ''}</span>}
               </Link>
               <button onClick={handleSignOut} className="btn-auth btn-signout">Sign Out</button>
             </>
@@ -88,7 +87,6 @@ function Navbar({ userAddress, connectWallet, nftCount, isAuthenticating }) {
             <>
               <Link to="/profile" className="nav-profile-mobile" onClick={closeMobileMenu}>
                 @{user.username}
-                {nftCount > 0 && <span className="nft-badge">{nftCount} NFT{nftCount > 1 ? 's' : ''}</span>}
               </Link>
               <button onClick={handleSignOut} className="btn-auth btn-signout">Sign Out</button>
             </>
